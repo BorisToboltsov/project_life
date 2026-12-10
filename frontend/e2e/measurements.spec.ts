@@ -1,6 +1,17 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { adminInviteLink, openUnderMore, register } from './steps.ts'
+
+/** Дата `days` дней назад в зоне браузера сценария: для поля — слитно, на экране — через «/». */
+async function daysAgo(page: Page, days: number): Promise<{ typed: string; shown: string }> {
+  return page.evaluate((back) => {
+    const date = new Date()
+    date.setDate(date.getDate() - back)
+    const two = (part: number) => String(part).padStart(2, '0')
+    const parts = [two(date.getDate()), two(date.getMonth() + 1), String(date.getFullYear())]
+    return { typed: parts.join(''), shown: parts.join('/') }
+  }, days)
+}
 
 test('замеры: ввод с главной, история, график, правка и удаление', async ({ page }, testInfo) => {
   const problems: string[] = []
@@ -27,9 +38,12 @@ test('замеры: ввод с главной, история, график, п
   await expect(page.getByRole('link', { name: /Бёдра/ })).toContainText('97 см')
 
   // Второй и третий замер задним числом — появляются изменение, график и тренд.
+  // Даты — от текущего дня: история открывается за последние 90 дней.
+  const older = await daysAgo(page, 70)
+  const newer = await daysAgo(page, 40)
   for (const [date, weight] of [
-    ['01092026', '74'],
-    ['15092026', '73,1'],
+    [older.typed, '74'],
+    [newer.typed, '73,1'],
   ]) {
     await page.getByRole('link', { name: 'Внести замер' }).click()
     await page.getByLabel('Дата').fill('')
@@ -45,7 +59,7 @@ test('замеры: ввод с главной, история, график, п
   const history = page.getByRole('list', { name: 'История' }).getByRole('listitem')
   await expect(history).toHaveCount(3)
   await expect(history.nth(1)).toContainText('73,1 кг')
-  await expect(history.nth(1)).toContainText('15/09/2026')
+  await expect(history.nth(1)).toContainText(newer.shown)
   await expect(page.getByRole('img', { name: 'График: Вес' }).locator('canvas')).toBeVisible()
 
   // Правка: значение меняется, запись остаётся той же.

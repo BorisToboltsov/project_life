@@ -13,8 +13,16 @@ const FilePreview = lazy(() => import('./FilePreview'))
 type Attachment = Schemas['AttachmentOut']
 const MAX_BYTES = 50 * 1024 * 1024
 
-export function FilesPanel({ reportId, studyId }: { reportId?: string; studyId?: string }) {
-  const parentId = studyId ?? reportId ?? ''
+export function FilesPanel({
+  reportId,
+  studyId,
+  prescriptionId,
+}: {
+  reportId?: string
+  studyId?: string
+  prescriptionId?: string
+}) {
+  const parentId = prescriptionId ?? studyId ?? reportId ?? ''
   const { t } = useTranslation()
   const { online, pending } = useOfflineState()
   const enabled = online && !pending.has(parentId)
@@ -31,19 +39,26 @@ export function FilesPanel({ reportId, studyId }: { reportId?: string; studyId?:
   }>()
   const [confirmDelete, setConfirmDelete] = useState<string>()
   const abort = useRef<AbortController | null>(null)
-  const queryKey = [studyId ? 'study-files' : 'lab-files', parentId]
+  const queryKey = [
+    prescriptionId ? 'prescription-files' : studyId ? 'study-files' : 'lab-files',
+    parentId,
+  ]
   const files = useQuery({
     queryKey,
     enabled,
     retry: false,
     queryFn: async () => {
-      const result = studyId
-        ? await api.GET('/api/studies/{study_id}/files', {
-            params: { path: { study_id: studyId } },
+      const result = prescriptionId
+        ? await api.GET('/api/care/prescriptions/{prescription_id}/files', {
+            params: { path: { prescription_id: prescriptionId } },
           })
-        : await api.GET('/api/lab-reports/{report_id}/files', {
-            params: { path: { report_id: parentId } },
-          })
+        : studyId
+          ? await api.GET('/api/studies/{study_id}/files', {
+              params: { path: { study_id: studyId } },
+            })
+          : await api.GET('/api/lab-reports/{report_id}/files', {
+              params: { path: { report_id: parentId } },
+            })
       if (result.error) throw new Error('file list unavailable')
       return result.data
     },
@@ -82,17 +97,23 @@ export function FilesPanel({ reportId, studyId }: { reportId?: string; studyId?:
       )
       const id = previous?.id ?? uuidv7()
       const created = await attempt(() =>
-        studyId
-          ? api.PUT('/api/studies/{study_id}/files/{file_id}', {
-              params: { path: { study_id: studyId, file_id: id } },
+        prescriptionId
+          ? api.PUT('/api/care/prescriptions/{prescription_id}/files/{file_id}', {
+              params: { path: { prescription_id: prescriptionId, file_id: id } },
               body: { name: file.name, size: file.size, sha256 },
               signal: controller.signal,
             })
-          : api.PUT('/api/lab-reports/{report_id}/files/{file_id}', {
-              params: { path: { report_id: parentId, file_id: id } },
-              body: { name: file.name, size: file.size, sha256 },
-              signal: controller.signal,
-            }),
+          : studyId
+            ? api.PUT('/api/studies/{study_id}/files/{file_id}', {
+                params: { path: { study_id: studyId, file_id: id } },
+                body: { name: file.name, size: file.size, sha256 },
+                signal: controller.signal,
+              })
+            : api.PUT('/api/lab-reports/{report_id}/files/{file_id}', {
+                params: { path: { report_id: parentId, file_id: id } },
+                body: { name: file.name, size: file.size, sha256 },
+                signal: controller.signal,
+              }),
       )
       if (created.failure) {
         setFailure(created.failure)

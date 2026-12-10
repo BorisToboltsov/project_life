@@ -2,6 +2,7 @@
 
 from app.models.attachment import Attachment
 from app.models.auth import Invite, LoginFailure, PasswordReset, RefreshToken
+from app.models.care import CareClinic, CareDoctor, CareItem, CarePrescription
 from app.models.error_report import ErrorReport, ErrorSource
 from app.models.exercise import Exercise
 from app.models.fitness import FitnessResult
@@ -27,6 +28,10 @@ __all__ = [
     "Attachment",
     "BarcodeMiss",
     "BloodPressureReading",
+    "CareClinic",
+    "CareDoctor",
+    "CareItem",
+    "CarePrescription",
     "ErrorReport",
     "ErrorSource",
     "Exercise",

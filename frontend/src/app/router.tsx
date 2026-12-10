@@ -20,6 +20,9 @@ import { ScreenLoading } from './ScreenLoading'
 // Экраны подгружаются при переходе, а не вместе с рамкой приложения (инвариант I12):
 // статический импорт из `@/pages` вернул бы экран в первую загрузку.
 const screens = {
+  care: lazyRouteComponent(() => import('@/pages/care/CarePages'), 'CarePage'),
+  prescription: lazyRouteComponent(() => import('@/pages/care/CarePages'), 'PrescriptionPage'),
+  careContacts: lazyRouteComponent(() => import('@/pages/care/CarePages'), 'CareContactsPage'),
   viewer: lazyRouteComponent(() => import('@/pages/studies/ViewerPage'), 'ViewerPage'),
   studies: lazyRouteComponent(() => import('@/pages/studies/StudiesPage'), 'StudiesPage'),
   study: lazyRouteComponent(() => import('@/pages/studies/StudiesPage'), 'StudyPage'),
@@ -250,6 +253,17 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => guestRoute, path: '/reset', component: screens.reset }),
   ]),
   appRoute.addChildren([
+    createRoute({ getParentRoute: () => appRoute, path: '/care', component: screens.care }),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/care/contacts',
+      component: screens.careContacts,
+    }),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/care/$id',
+      component: screens.prescription,
+    }),
     createRoute({ getParentRoute: () => appRoute, path: '/', component: screens.home }),
     createRoute({
       getParentRoute: () => appRoute,

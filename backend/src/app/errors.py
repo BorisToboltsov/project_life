@@ -9,6 +9,8 @@ from pydantic import BaseModel
 class ErrorCode(StrEnum):
     """Коды ошибок API. Текст для пользователя подбирает фронтенд по коду."""
 
+    CARE_ARCHIVED = "care_archived"
+    CARE_ITEM_IMMUTABLE = "care_item_immutable"
     FILE_UPLOAD_CLOSED = "file_upload_closed"
     FILE_CHANGED = "file_changed"
     FILE_QUOTA = "file_quota"

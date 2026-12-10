@@ -464,7 +464,41 @@ def _viewer_route(suffix: str) -> OwnershipCase:
     return prepare
 
 
+def _care_record(kind: str) -> OwnershipCase:
+    async def prepare(client: AsyncClient, owner: Account) -> Probe:
+        from tests.care import create
+
+        path, body = await create(client, owner, kind)
+        return Probe(path, body)
+
+    return prepare
+
+
+async def _care_files(client: AsyncClient, owner: Account) -> Probe:
+    probe = await _care_record("prescriptions")(client, owner)
+    return Probe(probe.path + "/files")
+
+
+async def _care_file_put(client: AsyncClient, owner: Account) -> Probe:
+    probe = await _care_files(client, owner)
+    return Probe(
+        probe.path + f"/{uuid.uuid7()}", {"name": "original.png", "size": 1, "sha256": "0" * 64}
+    )
+
+
 OWNERSHIP: dict[Route, OwnershipCase] = {
+    ("PUT", "/api/care/doctors/{record_id}"): _care_record("doctors"),
+    ("DELETE", "/api/care/doctors/{record_id}"): _care_record("doctors"),
+    ("PUT", "/api/care/clinics/{record_id}"): _care_record("clinics"),
+    ("DELETE", "/api/care/clinics/{record_id}"): _care_record("clinics"),
+    ("GET", "/api/care/prescriptions/{record_id}"): _care_record("prescriptions"),
+    ("PUT", "/api/care/prescriptions/{record_id}"): _care_record("prescriptions"),
+    ("DELETE", "/api/care/prescriptions/{record_id}"): _care_record("prescriptions"),
+    ("GET", "/api/care/items/{record_id}"): _care_record("items"),
+    ("PUT", "/api/care/items/{record_id}"): _care_record("items"),
+    ("DELETE", "/api/care/items/{record_id}"): _care_record("items"),
+    ("GET", "/api/care/prescriptions/{prescription_id}/files"): _care_files,
+    ("PUT", "/api/care/prescriptions/{prescription_id}/files/{file_id}"): _care_file_put,
     ("GET", "/api/studies/{study_id}/viewer"): _viewer_route("/viewer"),
     ("GET", "/api/studies/{study_id}/viewer/{series}/{number}"): _viewer_route("/viewer/0/0"),
     ("GET", "/api/studies/{study_id}/viewer/{series}/{number}/pixels"): _viewer_route(
