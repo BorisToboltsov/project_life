@@ -5,6 +5,7 @@ from app.api import (
     admin,
     attachments,
     auth,
+    care,
     diary,
     error_reports,
     exercises,
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     private.include_router(labs.router)
     private.include_router(attachments.router)
     private.include_router(studies.router)
+    private.include_router(care.router)
     private.include_router(imaging.router)
     private.include_router(imaging_viewer.router)
     private.include_router(products.router)

@@ -12,7 +12,14 @@ from app.db import Base
 class Attachment(Base):
     __tablename__ = "attachments"
     __table_args__ = (
-        CheckConstraint("report_id IS NULL OR study_id IS NULL", name="one_parent"),
+        CheckConstraint(
+            "num_nonnulls(report_id, study_id, prescription_id) <= 1", name="one_parent"
+        ),
+        ForeignKeyConstraint(
+            ["prescription_id", "user_id"],
+            ["care_prescriptions.id", "care_prescriptions.user_id"],
+            ondelete="SET NULL (prescription_id)",
+        ),
         ForeignKeyConstraint(
             ["report_id", "user_id"],
             ["lab_reports.id", "lab_reports.user_id"],
@@ -33,6 +40,7 @@ class Attachment(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     report_id: Mapped[UUID | None] = mapped_column(index=True)
     study_id: Mapped[UUID | None] = mapped_column(index=True)
+    prescription_id: Mapped[UUID | None] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(200))
     size: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))

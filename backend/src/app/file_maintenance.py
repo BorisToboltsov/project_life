@@ -23,7 +23,9 @@ async def cleanup() -> int:
         for row in rows:
             if row.state == "uploading" and row.expires_at <= datetime.now(UTC):
                 row.state = "failed"
-            if (row.report_id is None and row.study_id is None) or row.state in {
+            if (
+                row.report_id is None and row.study_id is None and row.prescription_id is None
+            ) or row.state in {
                 "failed",
                 "deleted",
             }:

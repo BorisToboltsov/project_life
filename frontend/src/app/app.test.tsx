@@ -29,7 +29,16 @@ describe('защита маршрутов', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Главная', 'Питание', 'Тренировки', 'Замеры', 'Ещё', 'Анализы', 'Профиль'])
+    ).toEqual([
+      'Главная',
+      'Питание',
+      'Тренировки',
+      'Замеры',
+      'Ещё',
+      'Назначения',
+      'Анализы',
+      'Профиль',
+    ])
   })
 
   it('под «Ещё» собраны анализы, профиль и, у администратора, управление', async () => {
@@ -38,6 +47,7 @@ describe('защита маршрутов', () => {
     expect(await screen.findByRole('heading', { name: 'Ещё' })).toBeInTheDocument()
     const main = within(screen.getByRole('main'))
     expect(main.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Назначения',
       'Анализы',
       'Профиль',
       'Управление',
@@ -51,6 +61,7 @@ describe('защита маршрутов', () => {
     await screen.findByRole('heading', { name: 'Ещё' })
     const main = within(screen.getByRole('main'))
     expect(main.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Назначения',
       'Анализы',
       'Профиль',
     ])

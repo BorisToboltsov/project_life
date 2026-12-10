@@ -123,6 +123,78 @@ with tempfile.TemporaryDirectory() as directory, psycopg.connect(dsn) as conn:
                 assert len(actual) == size and hashlib.sha256(actual).hexdigest() == sha
         if sys.argv[1] != "remove-test-object":
             for key, sha, size in rows:
-                if key != conn.execute("SELECT object_key FROM imaging_imports WHERE name='restore-study.zip'").fetchone()[0]:
+                if (
+                    key
+                    != conn.execute(
+                        "SELECT object_key FROM imaging_imports WHERE name='restore-study.zip'"
+                    ).fetchone()[0]
+                ):
                     assert decoded_frame(storage, key, size, sha, 0) == b"\0" * 8
             print("restored_imaging_pixels_verified")
+
+# Archived care originals must survive encrypted restore as well.
+with psycopg.connect(dsn) as conn:
+    if sys.argv[1] == "seed":
+        user = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+        doctor, clinic, prescription, key = uuid7(), uuid7(), uuid7(), str(uuid7())
+        conn.execute(
+            "INSERT INTO care_doctors(id,user_id,name) VALUES (%s,%s,'restore-doctor')",
+            [doctor, user],
+        )
+        conn.execute(
+            "INSERT INTO care_clinics(id,user_id,name) VALUES (%s,%s,'restore-clinic')",
+            [clinic, user],
+        )
+        conn.execute(
+            "INSERT INTO care_prescriptions(id,user_id,title,local_date,doctor_id,clinic_id,doctor_snapshot,clinic_snapshot,archived_at) VALUES (%s,%s,'restore-care',CURRENT_DATE,%s,%s,%s,%s,now())",
+            [
+                prescription,
+                user,
+                doctor,
+                clinic,
+                json.dumps({"name": "Original doctor"}),
+                json.dumps({"name": "Original clinic"}),
+            ],
+        )
+        for kind in ["medication", "lab", "procedure", "visit"]:
+            conn.execute(
+                "INSERT INTO care_items(id,user_id,prescription_id,kind,title) VALUES (%s,%s,%s,%s,'restore-item')",
+                [uuid7(), user, prescription, kind],
+            )
+        conn.execute(
+            "INSERT INTO attachments(id,user_id,prescription_id,name,size,sha256,state,content_type,object_key,expires_at) VALUES (%s,%s,%s,'restore-care.png',%s,%s,'ready','image/png',%s,now()+interval '24 hours')",
+            [
+                uuid7(),
+                user,
+                prescription,
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+                key,
+            ],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "original.png"
+            original.write_bytes(data)
+            storage.restore_object(key, original)
+    else:
+        row = conn.execute(
+            "SELECT a.object_key,a.sha256,p.id,p.doctor_snapshot,p.clinic_snapshot,p.archived_at FROM attachments a JOIN care_prescriptions p ON p.id=a.prescription_id AND p.user_id=a.user_id WHERE a.name='restore-care.png'"
+        ).fetchone()
+        assert row is not None
+        if sys.argv[1] == "remove-test-object":
+            storage.delete(row[0])
+        else:
+            assert b"".join(storage.chunks(row[0])) == data
+            assert row[1] == hashlib.sha256(data).hexdigest()
+            assert (
+                row[3]["name"] == "Original doctor"
+                and row[4]["name"] == "Original clinic"
+            )
+            assert row[5] is not None
+            assert {
+                kind
+                for (kind,) in conn.execute(
+                    "SELECT kind FROM care_items WHERE prescription_id=%s", [row[2]]
+                ).fetchall()
+            } == {"medication", "lab", "procedure", "visit"}
+            print("restored_care_original_verified")

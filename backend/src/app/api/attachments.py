@@ -20,7 +20,7 @@ from app.db import SessionDep
 from app.errors import ApiError, ErrorCode, error_responses
 from app.file_schemas import AttachmentIn, AttachmentOut, UploadedPart, UploadPlan
 from app.files import content_range, exact_chunks, file_mutation, validated_content
-from app.models import Attachment, HealthStudy, ImagingImport, LabReport, User
+from app.models import Attachment, CarePrescription, HealthStudy, ImagingImport, LabReport, User
 from app.schemas import RecordId
 from app.services.file_storage import PART_SIZE, file_storage
 
@@ -43,10 +43,15 @@ async def own(db: SessionDep, file_id: UUID, user_id: UUID) -> Attachment:
         select(Attachment)
         .outerjoin(LabReport, Attachment.report_id == LabReport.id)
         .outerjoin(HealthStudy, Attachment.study_id == HealthStudy.id)
+        .outerjoin(CarePrescription, Attachment.prescription_id == CarePrescription.id)
         .where(
             Attachment.id == file_id,
             Attachment.user_id == user_id,
-            or_(LabReport.user_id == user_id, HealthStudy.user_id == user_id),
+            or_(
+                LabReport.user_id == user_id,
+                HealthStudy.user_id == user_id,
+                CarePrescription.user_id == user_id,
+            ),
             Attachment.state != "deleted",
         )
         .with_for_update(of=Attachment)
@@ -127,6 +132,7 @@ async def create_file(
     user_id: UUID,
     db: SessionDep,
     response: Response,
+    prescription_id: UUID | None = None,
 ) -> AttachmentOut:
     await file_mutation(db)
     # Serialize quota reservations and client-key retries, including other reports.
@@ -137,12 +143,19 @@ async def create_file(
         from app.api.studies import own as own_study
 
         await own_study(db, study_id, user_id)
+    elif prescription_id is not None:
+        from app.api.care import own_prescription
+
+        await own_prescription(db, prescription_id, user_id)
+    else:
+        raise missing()
     item = await db.get(Attachment, file_id, with_for_update=True)
     if item is not None:
         if (
             item.user_id != user_id
             or item.report_id != report_id
             or item.study_id != study_id
+            or item.prescription_id != prescription_id
             or item.state == "deleted"
         ):
             raise missing()
@@ -180,6 +193,7 @@ async def create_file(
         user_id=user_id,
         report_id=report_id,
         study_id=study_id,
+        prescription_id=prescription_id,
         name=body.name,
         size=body.size,
         sha256=body.sha256,
@@ -311,3 +325,37 @@ async def download_file(
         media_type=item.content_type,
         headers=headers,
     )
+
+
+@router.get("/care/prescriptions/{prescription_id}/files")
+async def list_prescription_files(
+    prescription_id: RecordId, user: CurrentUser, db: SessionDep
+) -> list[AttachmentOut]:
+    from app.api.care import own_prescription
+
+    await own_prescription(db, prescription_id, user.id)
+    rows = await db.scalars(
+        select(Attachment)
+        .where(
+            Attachment.prescription_id == prescription_id,
+            Attachment.user_id == user.id,
+            Attachment.state != "deleted",
+        )
+        .order_by(Attachment.created_at, Attachment.id)
+    )
+    return [AttachmentOut.model_validate(row) for row in rows]
+
+
+@router.put(
+    "/care/prescriptions/{prescription_id}/files/{file_id}",
+    responses={201: {"model": AttachmentOut}},
+)
+async def begin_prescription_file(
+    prescription_id: RecordId,
+    file_id: RecordId,
+    body: AttachmentIn,
+    user: CurrentUser,
+    db: SessionDep,
+    response: Response,
+) -> AttachmentOut:
+    return await create_file(None, None, file_id, body, user.id, db, response, prescription_id)
